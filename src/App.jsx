@@ -27,7 +27,7 @@ import { ADMIN_EMAIL } from './components/AdminAcces';
 import { IconChevronDown, IconPlus, IconPlaneDeparture, IconTrash, IconMapPin, IconCalendar, IconBriefcase, IconSun, IconHome, IconPhoto, IconArrowRight, IconArrowLeft, IconUsers, IconUserPlus, IconX, IconMail, IconLogout, IconUserCircle, IconNotebook, IconToolsKitchen2, IconTool, IconHeart, IconCamera } from '@tabler/icons-react';
 
 // Modules qui se trouvent à l'intérieur de Perso (pour savoir si la carte Perso doit s'afficher)
-const IDS_MODULES_PERSO = ['van', 'taches', 'recettes', 'dates', 'garde', 'accord'];
+const IDS_MODULES_PERSO = ['van', 'taches', 'recettes', 'dates', 'garde', 'accord', 'promos'];
 
 function App() {
   const [appDemarree, setAppDemarree] = useState(false);
