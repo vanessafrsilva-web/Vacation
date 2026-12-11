@@ -16,6 +16,8 @@ const MAGASINS = [
   { id: 'aldi', nom: 'Aldi', couleur: '#1565C0', fond: '#E8F0FB' },
   { id: 'denner', nom: 'Denner', couleur: '#B71C1C', fond: '#FBE9E7' },
   { id: 'lidl', nom: 'Lidl', couleur: '#0050AA', fond: '#FFF8D6' },
+  { id: 'ottos', nom: "Otto's", couleur: '#C2185B', fond: '#FCE4EC' },
+  { id: 'volg', nom: 'Volg (en ligne)', couleur: '#C62828', fond: '#FFF3E0' },
 ];
 const INFO_MAGASIN = Object.fromEntries(MAGASINS.map((m) => [m.id, m]));
 
@@ -30,6 +32,9 @@ const CLE_MAGASINS = 'promos_magasins';
 
 const carte = { backgroundColor: '#FFFFFF', border: '1px solid #E8DFCF', borderRadius: '16px', padding: '14px', marginBottom: '14px' };
 const titreCarte = { margin: '0 0 10px 0', fontSize: '11.5px', fontWeight: '800', color: '#8A7B68', letterSpacing: '1.5px' };
+
+// Ajoute les nouveaux magasins à une sélection enregistrée avant leur arrivée.
+const NOUVEAUX_MAGASINS = ['ottos', 'volg'];
 
 const lireLocal = (cle, defaut) => {
   try {
@@ -167,7 +172,12 @@ function ResultatsArticle({ terme, etat, promosSeulement }) {
 
 export function ComparateurPromos() {
   const [liste, setListe] = useState(() => lireLocal(CLE_LISTE, []));
-  const [magasins, setMagasins] = useState(() => lireLocal(CLE_MAGASINS, MAGASINS.map((m) => m.id)));
+  const [magasins, setMagasins] = useState(() => {
+    const enregistres = lireLocal(CLE_MAGASINS, MAGASINS.map((m) => m.id));
+    if (localStorage.getItem('promos_magasins_v2')) return enregistres;
+    localStorage.setItem('promos_magasins_v2', '1');
+    return [...new Set([...enregistres, ...NOUVEAUX_MAGASINS])];
+  });
   const [saisie, setSaisie] = useState('');
   const [promosSeulement, setPromosSeulement] = useState(false);
   const [resultats, setResultats] = useState({}); // { terme: { chargement, articles, erreurs, erreur } }
@@ -258,7 +268,7 @@ export function ComparateurPromos() {
           {promosSeulement ? '✓ ' : ''}Promos seulement
         </Puce>
         <p style={{ margin: '10px 0 0 0', fontSize: '11px', color: '#B5A793', lineHeight: '1.4' }}>
-          Denner et Lidl ne montrent que leurs actions de la semaine. Prix nationaux, ils peuvent varier un peu selon le magasin.
+          Denner et Lidl ne montrent que leurs actions de la semaine. Migros, Coop, Otto's et Volg : prix de leur shop en ligne, ils peuvent varier un peu en magasin.
         </p>
       </div>
 

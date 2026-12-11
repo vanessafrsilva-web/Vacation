@@ -23,7 +23,7 @@ const MODULES_PERSO = [
   { id: 'garde', titre: 'Garde des Chats', description: 'Calendrier pour organiser qui passe pendant tes vacances', icon: IconPaw, couleur: '#6E8AA6', fond: '#EEF2F0' },
   { id: 'accord', titre: 'Notre accord', description: 'Accord de cohabitation : chacune remplit de son côté, puis on compare', icon: IconNote, couleur: '#9A6B87', fond: '#F3ECF1' },
   { id: 'budget', titre: 'Budget commun', description: 'Qui paie quoi à la maison : répartition, dépenses fixes, enveloppes', icon: IconWallet, couleur: '#6E8AA6', fond: '#EEF2F0' },
-  { id: 'promos', titre: 'Promos', description: 'Compare les prix de ta liste chez Migros, Coop, Aldi, Denner et Lidl', icon: IconDiscount2, couleur: '#B3453A', fond: '#FEF2F2' }
+  { id: 'promos', titre: 'Promos', description: 'Compare les prix de ta liste chez Migros, Coop, Aldi, Denner, Lidl, Otto’s et Volg', icon: IconDiscount2, couleur: '#B3453A', fond: '#FEF2F2' }
 ];
 
 const TYPES_ENTRETIEN = [
