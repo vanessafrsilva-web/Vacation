@@ -308,4 +308,76 @@ async function lidl(recherche, max) {
     });
 }
 
-export const MAGASINS = { migros, coop, aldi, denner, lidl };
+// ---------------------------------------------------------------- OTTO'S
+// Otto's : tout l'assortiment (alimentation, ménage…), prix du shop en ligne.
+const CHAMPS_OTTOS = 'products(code,name,brand,url,unitName,price(FULL),insteadOfPrice(FULL),images(DEFAULT)),pagination(DEFAULT)';
+
+async function ottos(recherche, max) {
+  const params = new URLSearchParams({ query: `${recherche}:relevance`, pageSize: String(max), currentPage: '0', lang: 'fr', curr: 'CHF', fields: CHAMPS_OTTOS });
+  const { data } = await json(`https://api.ottos.ch/occ/v2/ottos/products/search?${params}`, {
+    headers: { 'user-agent': NAVIGATEUR, accept: 'application/json, text/plain, */*', 'accept-language': 'fr-CH,fr;q=0.9' },
+  });
+  return (data.products || []).slice(0, max).map((p) => {
+    const prix = p.price?.value;
+    const avant = p.insteadOfPrice?.value;
+    const enPromo = avant > prix;
+    const image = (p.images || []).find((i) => i.imageType === 'PRIMARY') || (p.images || [])[0];
+    return {
+      magasin: 'ottos',
+      nom: String(p.name || '').replace(/<[^>]+>/g, '').trim(),
+      marque: p.brand || null,
+      contenance: p.unitName || null,
+      prix: arrondi(prix),
+      prixAvant: enPromo ? arrondi(avant) : null,
+      promo: enPromo,
+      promoTexte: null,
+      finPromo: null,
+      image: image?.url ? (image.url.startsWith('http') ? image.url : `https://api.ottos.ch${image.url}`) : null,
+      lien: p.url
+        ? `https://www.ottos.ch${p.url.startsWith('/') ? '' : '/'}${p.url}`
+        : `https://www.ottos.ch/fr/search/?text=${encodeURIComponent(recherche)}`,
+    };
+  });
+}
+
+// ------------------------------------------------------------- VOLG SHOP
+// Volg shop en ligne (boutique WooCommerce, API publique standard).
+const attribut = (attrs, motif) => (attrs || []).find((a) => a.name && motif.test(a.name))?.terms?.[0]?.name || null;
+
+async function volg(recherche, max) {
+  const resultats = [];
+  const vus = new Set();
+  for (const v of variantes(recherche)) {
+    const params = new URLSearchParams({ search: v, per_page: String(max), page: '1' });
+    const { data } = await json(`https://www.volgshop.ch/wp-json/wc/store/v1/products?${params}`, {
+      headers: { 'user-agent': NAVIGATEUR, accept: 'application/json' },
+    });
+    for (const p of Array.isArray(data) ? data : []) {
+      if (vus.has(p.id)) continue;
+      vus.add(p.id);
+      resultats.push(p);
+    }
+    if (resultats.length >= max) break;
+  }
+  return resultats.slice(0, max).map((p) => {
+    const div = Math.pow(10, p.prices?.currency_minor_unit ?? 2);
+    const prix = parseFloat(p.prices?.price) / div;
+    const avant = parseFloat(p.prices?.regular_price) / div;
+    const enPromo = p.on_sale === true && avant > prix;
+    return {
+      magasin: 'volg',
+      nom: String(p.name || '').replace(/&amp;/g, '&').replace(/&#8217;/g, '’'),
+      marque: p.brands?.[0]?.name || null,
+      contenance: attribut(p.attributes, /menge|gr[oö]sse|inhalt|contenu/i),
+      prix: arrondi(prix),
+      prixAvant: enPromo ? arrondi(avant) : null,
+      promo: enPromo,
+      promoTexte: null,
+      finPromo: null,
+      image: p.images?.[0]?.src || null,
+      lien: p.permalink || `https://www.volgshop.ch/?s=${encodeURIComponent(recherche)}`,
+    };
+  });
+}
+
+export const MAGASINS = { migros, coop, aldi, denner, lidl, ottos, volg };
