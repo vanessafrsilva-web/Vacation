@@ -21,6 +21,13 @@ const MAGASINS = [
 ];
 const INFO_MAGASIN = Object.fromEntries(MAGASINS.map((m) => [m.id, m]));
 
+// Magasins sans prix automatiques (sites protégés) : on propose juste un
+// lien qui ouvre leur recherche pour l'article.
+const LIENS_RECHERCHE = [
+  { nom: 'Galaxus', url: (q) => `https://www.galaxus.ch/fr/search?q=${encodeURIComponent(q)}` },
+  { nom: 'Landi', url: (q) => `https://duckduckgo.com/?q=${encodeURIComponent(`site:landi.ch ${q}`)}` },
+];
+
 const ACCENT = '#B8863C';
 const ACCENT_BG = '#F1E8D8';
 const ROUGE = '#B3453A';
@@ -160,6 +167,21 @@ function ResultatsArticle({ terme, etat, promosSeulement }) {
           {toutVoir ? 'Voir moins' : `Voir les ${articles.length - 6} autres`}
         </button>
       )}
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', marginTop: '8px' }}>
+        <span style={{ fontSize: '11px', color: '#8A7B68', fontWeight: '700' }}>Chercher aussi sur</span>
+        {LIENS_RECHERCHE.map((l) => (
+          <a
+            key={l.nom}
+            href={l.url(terme)}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '4px 9px', borderRadius: '999px', border: '1px solid #E8DFCF', color: '#2B2420', fontSize: '11.5px', fontWeight: '700', textDecoration: 'none' }}
+          >
+            {l.nom} <IconExternalLink size={11} color="#B5A793" />
+          </a>
+        ))}
+      </div>
 
       {enPanne.length > 0 && (
         <p style={{ margin: '6px 0 0 0', fontSize: '11px', color: '#B5A793' }}>
