@@ -106,7 +106,7 @@ export function ListeCadeaux({ utilisateur }) {
 
   const enregistrer = async (e) => {
     e.preventDefault();
-    if (!personne.trim() || !nom.trim()) return;
+    if (!personne.trim()) return;
     const donnees = {
       personne: personne.trim(),
       nom: nom.trim(),
@@ -119,8 +119,7 @@ export function ListeCadeaux({ utilisateur }) {
         fermerForm();
       } else {
         await addDoc(collection(db, 'cadeaux'), { ...donnees, uid: utilisateur.uid, createdAt: serverTimestamp() });
-        // On garde la personne pour enchaîner plusieurs cadeaux pour elle.
-        setNom(''); setPrix(''); setStatut('a_acheter');
+        setPersonne(''); setNom(''); setPrix(''); setStatut('a_acheter');
       }
     } catch (error) {
       console.error("Erreur d'ajout :", error);
@@ -137,7 +136,7 @@ export function ListeCadeaux({ utilisateur }) {
   };
 
   const supprimer = async (c) => {
-    if (!window.confirm(`Supprimer « ${c.nom} » ?`)) return;
+    if (!window.confirm(`Supprimer « ${c.nom || `l’idée pour ${c.personne}`} » ?`)) return;
     try {
       await deleteDoc(doc(db, 'cadeaux', c.id));
       if (idEnEdition === c.id) fermerForm();
@@ -189,8 +188,8 @@ export function ListeCadeaux({ utilisateur }) {
             {personnes.map((p) => <option key={p} value={p} />)}
           </datalist>
 
-          <label style={labelStyle}>Cadeau <span style={{ color: '#B3453A' }}>*</span></label>
-          <input type="text" placeholder="ex: Écharpe en laine" value={nom} onChange={(e) => setNom(e.target.value)} style={{ ...inputStyle, marginBottom: '10px' }} required />
+          <label style={labelStyle}>Cadeau (optionnel, si tu ne sais pas encore)</label>
+          <input type="text" placeholder="ex: Écharpe en laine" value={nom} onChange={(e) => setNom(e.target.value)} style={{ ...inputStyle, marginBottom: '10px' }} />
 
           <label style={labelStyle}>Prix (optionnel)</label>
           <input type="number" step="0.05" inputMode="decimal" placeholder="CHF" value={prix} onChange={(e) => setPrix(e.target.value)} style={{ ...inputStyle, marginBottom: '10px' }} />
@@ -262,9 +261,13 @@ export function ListeCadeaux({ utilisateur }) {
                       return (
                         <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', backgroundColor: '#F7F1E8', borderRadius: '11px' }}>
                           <div onClick={() => commencerEdition(c)} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
-                            <span style={{ fontSize: '13.5px', fontWeight: '600', color: c.statut === 'offert' ? '#B5A793' : '#2B2420', textDecoration: c.statut === 'offert' ? 'line-through' : 'none' }}>
-                              {c.nom}
-                            </span>
+                            {c.nom ? (
+                              <span style={{ fontSize: '13.5px', fontWeight: '600', color: c.statut === 'offert' ? '#B5A793' : '#2B2420', textDecoration: c.statut === 'offert' ? 'line-through' : 'none' }}>
+                                {c.nom}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '13.5px', fontStyle: 'italic', color: '#B5A793' }}>🤔 Pas encore d’idée</span>
+                            )}
                             {c.prix ? <span style={{ fontSize: '11.5px', color: '#8A7B68', marginLeft: '6px' }}>{c.prix.toFixed(2)} CHF</span> : null}
                           </div>
                           <button
