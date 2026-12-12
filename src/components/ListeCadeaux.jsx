@@ -1,14 +1,15 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '../firebase';
 import {
   collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp
 } from 'firebase/firestore';
-import { IconPlus, IconTrash, IconX, IconChevronDown } from '@tabler/icons-react';
+import { IconPlus, IconTrash, IconX, IconChevronDown, IconPencil } from '@tabler/icons-react';
 
 // =====================================================================
 // LISTE DE CADEAUX — pour chaque personne, ses cadeaux avec un statut
 // simple : à acheter → commandé (pas encore là) → reçu (il est là) → offert.
-// Un tap sur le statut le fait avancer d'un cran.
+// Un tap sur le statut le fait avancer d'un cran ; un tap sur le cadeau
+// l'ouvre pour le modifier.
 //
 // Données : cadeaux/{id}
 //   uid, personne, nom, prix (nombre | null), statut, createdAt
@@ -40,6 +41,8 @@ const labelStyle = { fontSize: '11px', color: '#8A7B68', fontWeight: '700', disp
 export function ListeCadeaux({ utilisateur }) {
   const [cadeaux, setCadeaux] = useState([]);
   const [showForm, setShowForm] = useState(false);
+  const [idEnEdition, setIdEnEdition] = useState(null);
+  const formRef = useRef(null);
   const [personne, setPersonne] = useState('');
   const [nom, setNom] = useState('');
   const [prix, setPrix] = useState('');
@@ -81,24 +84,44 @@ export function ListeCadeaux({ utilisateur }) {
 
   const total = useMemo(() => cadeaux.reduce((s, c) => s + (c.prix || 0), 0), [cadeaux]);
 
-  const ouvrirForm = (pourPersonne = '') => {
-    setPersonne(pourPersonne); setNom(''); setPrix(''); setStatut('a_acheter'); setShowForm(true);
+  const montrerForm = () => {
+    setShowForm(true);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
-  const ajouter = async (e) => {
+  const ouvrirForm = (pourPersonne = '') => {
+    setIdEnEdition(null);
+    setPersonne(pourPersonne); setNom(''); setPrix(''); setStatut('a_acheter');
+    montrerForm();
+  };
+
+  const commencerEdition = (c) => {
+    setIdEnEdition(c.id);
+    setPersonne(c.personne || ''); setNom(c.nom || '');
+    setPrix(c.prix != null ? String(c.prix) : ''); setStatut(c.statut || 'a_acheter');
+    montrerForm();
+  };
+
+  const fermerForm = () => { setShowForm(false); setIdEnEdition(null); };
+
+  const enregistrer = async (e) => {
     e.preventDefault();
     if (!personne.trim() || !nom.trim()) return;
+    const donnees = {
+      personne: personne.trim(),
+      nom: nom.trim(),
+      prix: prix ? parseFloat(prix) : null,
+      statut
+    };
     try {
-      await addDoc(collection(db, 'cadeaux'), {
-        uid: utilisateur.uid,
-        personne: personne.trim(),
-        nom: nom.trim(),
-        prix: prix ? parseFloat(prix) : null,
-        statut,
-        createdAt: serverTimestamp()
-      });
-      // On garde la personne pour enchaîner plusieurs cadeaux pour elle.
-      setNom(''); setPrix(''); setStatut('a_acheter');
+      if (idEnEdition) {
+        await updateDoc(doc(db, 'cadeaux', idEnEdition), donnees);
+        fermerForm();
+      } else {
+        await addDoc(collection(db, 'cadeaux'), { ...donnees, uid: utilisateur.uid, createdAt: serverTimestamp() });
+        // On garde la personne pour enchaîner plusieurs cadeaux pour elle.
+        setNom(''); setPrix(''); setStatut('a_acheter');
+      }
     } catch (error) {
       console.error("Erreur d'ajout :", error);
       alert("Le cadeau n'a pas pu être enregistré.");
@@ -117,6 +140,7 @@ export function ListeCadeaux({ utilisateur }) {
     if (!window.confirm(`Supprimer « ${c.nom} » ?`)) return;
     try {
       await deleteDoc(doc(db, 'cadeaux', c.id));
+      if (idEnEdition === c.id) fermerForm();
     } catch (error) {
       console.error('Erreur de suppression :', error);
     }
@@ -153,10 +177,10 @@ export function ListeCadeaux({ utilisateur }) {
       )}
 
       {showForm ? (
-        <form onSubmit={ajouter} style={{ backgroundColor: '#FFFFFF', padding: '16px', borderRadius: '18px', border: '1px solid #E8DFCF', marginBottom: '16px' }}>
+        <form ref={formRef} onSubmit={enregistrer} style={{ scrollMarginTop: '90px',  backgroundColor: '#FFFFFF', padding: '16px', borderRadius: '18px', border: '1px solid #E8DFCF', marginBottom: '16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <span style={{ fontSize: '15px', fontWeight: '800', color: '#2B2420' }}>Nouveau cadeau</span>
-            <button type="button" onClick={() => setShowForm(false)} aria-label="Fermer" style={{ border: 'none', background: 'none', color: '#8A7B68', cursor: 'pointer' }}><IconX size={18} /></button>
+            <span style={{ fontSize: '15px', fontWeight: '800', color: '#2B2420' }}>{idEnEdition ? 'Modifier le cadeau' : 'Nouveau cadeau'}</span>
+            <button type="button" onClick={fermerForm} aria-label="Fermer" style={{ border: 'none', background: 'none', color: '#8A7B68', cursor: 'pointer' }}><IconX size={18} /></button>
           </div>
 
           <label style={labelStyle}>Pour qui <span style={{ color: '#B3453A' }}>*</span></label>
@@ -185,8 +209,13 @@ export function ListeCadeaux({ utilisateur }) {
           </div>
 
           <button type="submit" style={{ width: '100%', padding: '13px', borderRadius: '12px', border: 'none', backgroundColor: '#2B2420', color: '#FFF', fontWeight: '800', fontSize: '14px', cursor: 'pointer' }}>
-            Ajouter
+            {idEnEdition ? 'Enregistrer' : 'Ajouter'}
           </button>
+          {idEnEdition && (
+            <button type="button" onClick={fermerForm} style={{ width: '100%', marginTop: '8px', padding: '11px', borderRadius: '12px', border: '1px solid #E8DFCF', backgroundColor: '#FFFFFF', color: '#8A7B68', fontWeight: '700', fontSize: '13.5px', cursor: 'pointer' }}>
+              Annuler
+            </button>
+          )}
         </form>
       ) : (
         <button onClick={() => ouvrirForm()} style={{ width: '100%', padding: '14px', backgroundColor: ACCENT, color: '#FFF', border: 'none', borderRadius: '16px', fontWeight: '800', cursor: 'pointer', fontSize: '14.5px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
@@ -232,7 +261,7 @@ export function ListeCadeaux({ utilisateur }) {
                       const s = INFO_STATUT[c.statut] || STATUTS[0];
                       return (
                         <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', backgroundColor: '#F7F1E8', borderRadius: '11px' }}>
-                          <div style={{ flex: 1, minWidth: 0 }}>
+                          <div onClick={() => commencerEdition(c)} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                             <span style={{ fontSize: '13.5px', fontWeight: '600', color: c.statut === 'offert' ? '#B5A793' : '#2B2420', textDecoration: c.statut === 'offert' ? 'line-through' : 'none' }}>
                               {c.nom}
                             </span>
@@ -245,6 +274,7 @@ export function ListeCadeaux({ utilisateur }) {
                           >
                             {s.emoji} {s.label}
                           </button>
+                          <button onClick={() => commencerEdition(c)} aria-label="Modifier" style={{ border: 'none', background: 'none', color: '#B5A793', cursor: 'pointer', padding: '3px', flexShrink: 0 }}><IconPencil size={15} /></button>
                           <button onClick={() => supprimer(c)} aria-label="Supprimer" style={{ border: 'none', background: 'none', color: '#B5A793', cursor: 'pointer', padding: '3px', flexShrink: 0 }}><IconTrash size={15} /></button>
                         </div>
                       );
@@ -258,7 +288,7 @@ export function ListeCadeaux({ utilisateur }) {
       )}
 
       <p style={{ margin: '14px 0 0 0', fontSize: '11.5px', color: '#B5A793', textAlign: 'center' }}>
-        Astuce : touche le statut d’un cadeau pour le faire avancer.
+        Astuce : touche le statut pour le faire avancer, ou le cadeau (✏️) pour le modifier.
       </p>
     </div>
   );
