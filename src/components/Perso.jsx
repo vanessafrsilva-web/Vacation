@@ -579,7 +579,115 @@ function EntretienVan({ utilisateur }) {
 // ONGLET "MES TÂCHES" — todo-list vie perso générale
 // =====================================================================
 function TachesPerso({ utilisateur }) {
+  const uid = utilisateur?.uid;
+  const [vue, setVue] = useState('perso'); // 'perso' | 'commun'
+  const [partenaireUid, setPartenaireUid] = useState(null); // null = chargement, '' = pas reliée
+
+  // Ma partenaire = celle reliée dans « Notre accord » (même liaison que le budget commun)
+  useEffect(() => {
+    if (!uid) return;
+    const unsub = onSnapshot(
+      doc(db, 'accord_prive', uid),
+      (snap) => setPartenaireUid(snap.exists() ? snap.data().partenaireUid || '' : ''),
+      () => setPartenaireUid('')
+    );
+    return () => unsub();
+  }, [uid]);
+
+  const onglet = (id, label) => (
+    <button
+      type="button"
+      onClick={() => setVue(id)}
+      style={{
+        flex: 1, padding: '10px', borderRadius: '11px', border: 'none', cursor: 'pointer', fontSize: '13.5px', fontWeight: '800',
+        backgroundColor: vue === id ? '#FFFFFF' : 'transparent', color: vue === id ? '#2B2420' : '#8A7B68',
+        boxShadow: vue === id ? '0 1px 3px rgba(43,36,32,0.12)' : 'none',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: '4px', padding: '4px', backgroundColor: '#F1E8D8', borderRadius: '14px', marginBottom: '16px' }}>
+        {onglet('perso', 'Perso')}
+        {onglet('commun', <><IconHeart size={15} color="#C2707D" /> Commun</>)}
+      </div>
+
+      {vue === 'perso' && <ListeTaches key="perso" utilisateur={utilisateur} />}
+      {vue === 'commun' && partenaireUid === null && (
+        <p style={{ textAlign: 'center', color: '#B5A793', fontSize: '13.5px', padding: '40px 0' }}>Chargement…</p>
+      )}
+      {vue === 'commun' && partenaireUid === '' && <ActiverCommun uid={uid} />}
+      {vue === 'commun' && partenaireUid && <ListeTaches key={`commun_${partenaireUid}`} utilisateur={utilisateur} partenaireUid={partenaireUid} />}
+    </div>
+  );
+}
+
+// Activation de la liste commune : on relie les deux comptes avec un code
+// (le même lien que « Notre accord » et « Budget commun »).
+function ActiverCommun({ uid }) {
+  const [code, setCode] = useState('');
+  const [copie, setCopie] = useState(false);
+  const [erreur, setErreur] = useState('');
+  const [envoi, setEnvoi] = useState(false);
+
+  const copier = async () => {
+    try { await navigator.clipboard.writeText(uid); setCopie(true); setTimeout(() => setCopie(false), 1500); } catch { /* sélection manuelle */ }
+  };
+
+  const activer = async () => {
+    const c = code.trim();
+    if (!c) return;
+    if (c === uid) { setErreur('Ce code est le tien : colle celui de ta partenaire.'); return; }
+    setErreur(''); setEnvoi(true);
+    try {
+      await setDoc(doc(db, 'accord_prive', uid), { uid, partenaireUid: c, maj: serverTimestamp() }, { merge: true });
+    } catch (e) {
+      console.error('Erreur de liaison :', e);
+      setErreur('Impossible de relier les comptes.');
+    } finally {
+      setEnvoi(false);
+    }
+  };
+
+  const champ = { flex: 1, minWidth: 0, padding: '11px 12px', borderRadius: '12px', border: '1px solid #E8DFCF', fontSize: '12px', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' };
+  const label = { fontSize: '11px', color: '#8A7B68', fontWeight: '700', display: 'block', marginBottom: '5px' };
+
+  return (
+    <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E8DFCF', borderRadius: '16px', padding: '16px' }}>
+      <p style={{ margin: '0 0 6px 0', fontSize: '15px', fontWeight: '800', color: '#2B2420', fontFamily: "'Playfair Display', Georgia, serif" }}>Activer la liste commune</p>
+      <p style={{ margin: '0 0 14px 0', fontSize: '12.5px', color: '#8A7B68', lineHeight: '1.45' }}>
+        Une liste de tâches que vous voyez et cochez toutes les deux. À faire une seule fois, par chacune : envoie-lui ton code et colle le sien.
+      </p>
+      <label style={label}>Mon code</label>
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+        <input readOnly value={uid || ''} onFocus={(e) => e.target.select()} style={{ ...champ, color: '#8A7B68' }} />
+        <button type="button" onClick={copier} style={{ flexShrink: 0, padding: '0 12px', borderRadius: '12px', border: '1px solid #E8DFCF', backgroundColor: '#FFFFFF', color: '#C2707D', fontWeight: '800', fontSize: '12.5px', cursor: 'pointer' }}>
+          {copie ? 'Copié ✓' : 'Copier'}
+        </button>
+      </div>
+      <label style={label}>Son code</label>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <input value={code} onChange={(e) => setCode(e.target.value.trim())} placeholder="Colle ici le code de ta partenaire" style={champ} />
+        <button type="button" onClick={activer} disabled={!code || envoi} style={{ flexShrink: 0, padding: '0 14px', borderRadius: '12px', border: 'none', backgroundColor: !code || envoi ? '#E8DFCF' : '#C2707D', color: '#FFF', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}>
+          Activer
+        </button>
+      </div>
+      {erreur && <p style={{ margin: '10px 0 0 0', fontSize: '12.5px', color: '#B3453A', fontWeight: '700' }}>{erreur}</p>}
+    </div>
+  );
+}
+
+// Liste de tâches : perso (taches_perso) ou commune avec la partenaire (taches_communes)
+function ListeTaches({ utilisateur, partenaireUid }) {
+  const commun = !!partenaireUid;
+  const nomCollection = commun ? 'taches_communes' : 'taches_perso';
+  const membres = commun ? [utilisateur.uid, partenaireUid].sort() : null;
   const [taches, setTaches] = useState([]);
+  const [erreurLecture, setErreurLecture] = useState('');
   const [nouvelleTache, setNouvelleTache] = useState('');
   const [detailsOuverts, setDetailsOuverts] = useState(false);
   const [categorie, setCategorie] = useState('autre');
@@ -590,14 +698,21 @@ function TachesPerso({ utilisateur }) {
 
   useEffect(() => {
     if (!utilisateur?.uid) return;
-    const q = query(collection(db, 'taches_perso'), where('uid', '==', utilisateur.uid));
+    const q = commun
+      ? query(collection(db, 'taches_communes'), where('membres', 'array-contains', utilisateur.uid))
+      : query(collection(db, 'taches_perso'), where('uid', '==', utilisateur.uid));
     const unsub = onSnapshot(q, (snap) => {
-      const data = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      let data = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (commun) data = data.filter((t) => (t.membres || []).includes(partenaireUid));
       data.sort((a, b) => (a.fait === b.fait ? 0 : a.fait ? 1 : -1));
       setTaches(data);
+      setErreurLecture('');
+    }, (e) => {
+      console.error('Lecture des tâches :', e);
+      if (commun) setErreurLecture('Impossible de lire la liste commune (règles Firestore à publier ?).');
     });
     return () => unsub();
-  }, [utilisateur?.uid]);
+  }, [utilisateur?.uid, commun, partenaireUid]);
 
   const resetForm = () => {
     setNouvelleTache(''); setCategorie('autre'); setPriorite('normal'); setEcheance('');
@@ -614,13 +729,13 @@ function TachesPerso({ utilisateur }) {
     if (!nouvelleTache.trim()) return;
     try {
       if (idEnEdition) {
-        await updateDoc(doc(db, 'taches_perso', idEnEdition), {
+        await updateDoc(doc(db, nomCollection, idEnEdition), {
           nom: nouvelleTache.trim(), categorie, priorite, echeance: echeance || null
         });
       } else {
-        await addDoc(collection(db, 'taches_perso'), {
+        await addDoc(collection(db, nomCollection), {
           nom: nouvelleTache.trim(), fait: false, categorie, priorite, echeance: echeance || null,
-          uid: utilisateur.uid, createdAt: serverTimestamp()
+          uid: utilisateur.uid, ...(commun ? { membres } : {}), createdAt: serverTimestamp()
         });
       }
       resetForm();
@@ -631,7 +746,7 @@ function TachesPerso({ utilisateur }) {
 
   const toggleFait = async (t) => {
     try {
-      await updateDoc(doc(db, 'taches_perso', t.id), { fait: !t.fait });
+      await updateDoc(doc(db, nomCollection, t.id), commun ? { fait: !t.fait, faitPar: !t.fait ? utilisateur.uid : null } : { fait: !t.fait });
     } catch (error) {
       console.error('Erreur de mise à jour :', error);
     }
@@ -639,7 +754,7 @@ function TachesPerso({ utilisateur }) {
 
   const handleDelete = async (id) => {
     try {
-      await deleteDoc(doc(db, 'taches_perso', id));
+      await deleteDoc(doc(db, nomCollection, id));
       if (idEnEdition === id) resetForm();
     } catch (error) {
       console.error('Erreur de suppression :', error);
@@ -657,6 +772,16 @@ function TachesPerso({ utilisateur }) {
 
   return (
     <div>
+      {erreurLecture && (
+        <div style={{ padding: '11px 14px', borderRadius: '12px', backgroundColor: '#FEF2F2', border: '1px solid #F3D2D0', color: '#B3453A', fontSize: '12.5px', fontWeight: '700', marginBottom: '14px' }}>
+          {erreurLecture}
+        </div>
+      )}
+      {commun && (
+        <p style={{ margin: '0 0 14px 0', fontSize: '12.5px', color: '#8A7B68', lineHeight: '1.45' }}>
+          💞 Liste partagée : vous voyez, ajoutez et cochez les mêmes tâches.
+        </p>
+      )}
       {total > 0 && (
         <div style={{ backgroundColor: '#FFFFFF', border: '1px solid #E8DFCF', borderRadius: '16px', padding: '14px', marginBottom: '16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -730,6 +855,8 @@ function TachesPerso({ utilisateur }) {
                         <span style={{ fontSize: '11px', fontWeight: '700', color: cat.color, backgroundColor: cat.bg, padding: '2px 7px', borderRadius: '999px' }}>{cat.label}</span>
                         {t.priorite === 'urgent' && <span style={{ fontSize: '11px', fontWeight: '700', color: prio.color, backgroundColor: '#FEF2F2', padding: '2px 7px', borderRadius: '999px' }}>{prio.label}</span>}
                         {t.echeance && <span style={{ fontSize: '11px', color: '#B5A793', display: 'flex', alignItems: 'center', gap: '3px' }}><IconCalendar size={11} /> {formatDate(t.echeance)}</span>}
+                        {commun && t.fait && t.faitPar && <span style={{ fontSize: '11px', color: '#B5A793' }}>✓ {t.faitPar === utilisateur.uid ? 'par toi' : 'par elle'}</span>}
+                        {commun && !t.fait && t.uid && t.uid !== utilisateur.uid && <span style={{ fontSize: '11px', color: '#C2707D', fontWeight: '700' }}>ajoutée par elle</span>}
                       </div>
                     </div>
                   </div>
