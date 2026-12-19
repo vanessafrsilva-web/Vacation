@@ -8,7 +8,7 @@ import {
   IconArrowLeft, IconPlus, IconX, IconTrash, IconPencil, IconTool, IconChecklist,
   IconCalendar, IconGauge, IconCamera, IconAlertTriangle, IconCircle, IconCircleCheckFilled,
   IconNote, IconChevronDown, IconChefHat, IconBook2, IconCalendarWeek, IconChevronLeft, IconChevronRight,
-  IconHeart, IconGift, IconMapPin, IconClock, IconBulb, IconArrowRight, IconMaximize, IconPaw, IconWallet, IconDiscount2
+  IconHeart, IconGift, IconMapPin, IconClock, IconBulb, IconArrowRight, IconMaximize, IconPaw, IconWallet, IconDiscount2, IconCheck
 } from '@tabler/icons-react';
 import { AccordCohabitation } from './AccordCohabitation';
 import { BudgetCommun } from './BudgetCommun';
@@ -616,12 +616,12 @@ function TachesPerso({ utilisateur }) {
         {onglet('commun', <><IconHeart size={15} color="#C2707D" /> Commun</>)}
       </div>
 
-      {vue === 'perso' && <ListeTaches key="perso" utilisateur={utilisateur} />}
+      {vue === 'perso' && <ListeTaches key="perso" utilisateur={utilisateur} partenaireLiee={partenaireUid || ''} />}
       {vue === 'commun' && partenaireUid === null && (
         <p style={{ textAlign: 'center', color: '#B5A793', fontSize: '13.5px', padding: '40px 0' }}>Chargement…</p>
       )}
       {vue === 'commun' && partenaireUid === '' && <ActiverCommun uid={uid} />}
-      {vue === 'commun' && partenaireUid && <ListeTaches key={`commun_${partenaireUid}`} utilisateur={utilisateur} partenaireUid={partenaireUid} />}
+      {vue === 'commun' && partenaireUid && <ListeTaches key={`commun_${partenaireUid}`} utilisateur={utilisateur} partenaireUid={partenaireUid} partenaireLiee={partenaireUid} />}
     </div>
   );
 }
@@ -682,7 +682,7 @@ function ActiverCommun({ uid }) {
 }
 
 // Liste de tâches : perso (taches_perso) ou commune avec la partenaire (taches_communes)
-function ListeTaches({ utilisateur, partenaireUid }) {
+function ListeTaches({ utilisateur, partenaireUid, partenaireLiee }) {
   const commun = !!partenaireUid;
   const nomCollection = commun ? 'taches_communes' : 'taches_perso';
   const membres = commun ? [utilisateur.uid, partenaireUid].sort() : null;
@@ -752,6 +752,24 @@ function ListeTaches({ utilisateur, partenaireUid }) {
     }
   };
 
+  // Déplace une tâche de Perso vers Commun (ou l'inverse)
+  const deplacer = async (t) => {
+    if (!partenaireLiee) return;
+    const versCommun = !commun;
+    const donnees = {
+      nom: t.nom, fait: !!t.fait, categorie: t.categorie || 'autre', priorite: t.priorite || 'normal',
+      echeance: t.echeance || null, uid: utilisateur.uid, createdAt: serverTimestamp(),
+      ...(versCommun ? { membres: [utilisateur.uid, partenaireLiee].sort(), faitPar: t.fait ? utilisateur.uid : null } : {})
+    };
+    try {
+      await addDoc(collection(db, versCommun ? 'taches_communes' : 'taches_perso'), donnees);
+      await deleteDoc(doc(db, nomCollection, t.id));
+      if (idEnEdition === t.id) resetForm();
+    } catch (error) {
+      console.error('Erreur de déplacement :', error);
+    }
+  };
+
   const handleDelete = async (id) => {
     try {
       await deleteDoc(doc(db, nomCollection, id));
@@ -813,7 +831,7 @@ function ListeTaches({ utilisateur, partenaireUid }) {
         <div style={{ display: 'flex', gap: '10px' }}>
           <input type="text" placeholder="Ajouter une tâche..." value={nouvelleTache} onChange={(e) => setNouvelleTache(e.target.value)} style={{ ...inputStyle, flex: 1 }} />
           <button type="submit" style={{ width: '46px', borderRadius: '14px', border: 'none', backgroundColor: '#16C784', color: '#FFF', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}>
-            <IconPlus size={22} stroke={2.5} style={{ transform: idEnEdition ? 'rotate(45deg)' : 'none' }} />
+            {idEnEdition ? <IconCheck size={22} stroke={2.5} /> : <IconPlus size={22} stroke={2.5} />}
           </button>
         </div>
         <button type="button" onClick={() => setDetailsOuverts((v) => !v)} style={{ background: 'none', border: 'none', color: '#6E8AA6', fontSize: '13px', fontWeight: '700', cursor: 'pointer', padding: '10px 2px 2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -861,6 +879,15 @@ function ListeTaches({ utilisateur, partenaireUid }) {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '2px', flexShrink: 0 }}>
+                    {partenaireLiee && (
+                      <button
+                        onClick={() => deplacer(t)}
+                        title={commun ? 'Passer dans Perso' : 'Passer dans Commun'}
+                        style={{ border: '1px solid #E8DFCF', background: '#FFFFFF', color: '#C2707D', cursor: 'pointer', padding: '3px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '800', alignSelf: 'center', marginRight: '2px' }}
+                      >
+                        {commun ? '→ Perso' : '→ Commun'}
+                      </button>
+                    )}
                     <button onClick={() => commencerEdition(t)} style={{ border: 'none', background: 'none', color: '#B5A793', cursor: 'pointer', padding: '5px' }}><IconPencil size={15} /></button>
                     <button onClick={() => handleDelete(t.id)} style={{ border: 'none', background: 'none', color: '#B5A793', cursor: 'pointer', padding: '5px' }}><IconTrash size={16} /></button>
                   </div>
